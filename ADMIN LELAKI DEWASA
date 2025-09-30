@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Sukaneka – Lelaki Dewasa</title>
+<style>
+  table { border-collapse: collapse; width: 100%; margin-top: 20px; }
+  th, td { border: 1px solid #ccc; padding: 8px; text-align: center; position: relative; }
+  th { background: #f4f4f4; }
+  input { width: 50px; text-align: center; }
+  button { padding: 5px 10px; margin: 5px 0; cursor: pointer; }
+  .dropdown { position: relative; display: inline-block; }
+  .dropdown-content { display: none; position: absolute; background-color: #f9f9f9; min-width: 80px; box-shadow: 0px 8px 16px 0px rgba(0,0,0,0.2); z-index: 1; }
+  .dropdown-content button { display: block; width: 100%; }
+  .dropdown:hover .dropdown-content { display: block; }
+  .arrow { cursor: pointer; padding: 0 5px; font-weight: bold; }
+</style>
+</head>
+<body>
+
+<h2>Admin – Kemaskini Markah (Lelaki Dewasa)</h2>
+
+<h3>Tambah Peserta Baru</h3>
+<input type="text" id="newNama" placeholder="Nama Peserta">
+<button id="tambahBtn">Tambah Peserta</button>
+<button id="downloadBtn">Download CSV</button>
+
+<table id="pesertaTable">
+  <thead>
+    <tr>
+      <th>No</th>
+      <th>Nama</th>
+      <th>Acara 1</th><th>Acara 2</th><th>Acara 3</th><th>Acara 4</th><th>Acara 5</th>
+      <th>Acara 6</th><th>Acara 7</th><th>Acara 8</th><th>Acara 9</th><th>Acara 10</th>
+      <th>Acara 11</th><th>Acara 12</th><th>Acara 13</th><th>Acara 14</th><th>Acara 15</th>
+      <th>Total</th>
+    </tr>
+  </thead>
+  <tbody></tbody>
+</table>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-app.js";
+import { getFirestore, collection, doc, addDoc, deleteDoc, updateDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.6.0/firebase-firestore.js";
+
+// Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyCfExbX5ULB2iN0TFCZJH7mW5PuLL-sXuE",
+  authDomain: "rasmi-familyday-mak-namah-2025.firebaseapp.com",
+  databaseURL: "https://rasmi-familyday-mak-namah-2025-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "rasmi-familyday-mak-namah-2025",
+  storageBucket: "rasmi-familyday-mak-namah-2025.firebasestorage.app",
+  messagingSenderId: "89130136513",
+  appId: "1:89130136513:web:06db8b10f93c55ece6f540",
+  measurementId: "G-TBZ7J4TC4Q"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+const kategori = "admin-kemaskini-markah-dewasa-lelaki";
+const pesertaCol = collection(db, kategori);
+
+// Realtime load peserta
+onSnapshot(pesertaCol, (snapshot) => {
+  const tbody = document.querySelector("#pesertaTable tbody");
+  tbody.innerHTML = "";
+  let index = 1;
+  snapshot.forEach(p => {
+    const data = { id: p.id, ...p.data() };
+    let total = 0;
+    for(let i=1;i<=15;i++) total += Number(data['acara'+i]||0);
+
+    const tr = document.createElement("tr");
+    const acaraInputs = [...Array(15)].map((_,i)=>{
+      const inputId = `acara-${data.id}-${i+1}`;
+      return `<td>
+                <div class="dropdown">
+                  <input type="number" id="${inputId}" value="${data['acara'+(i+1)]||0}" min="0">
+                  <span class="arrow">▼</span>
+                  <div class="dropdown-content">
+                    <button class="deleteAcaraBtn" data-id="${data.id}" data-acara="${i+1}">Padam</button>
+                  </div>
+                </div>
+              </td>`;
+    }).join('');
+
+    tr.innerHTML = `
+      <td>${index++}</td>
+      <td>${data.nama}</td>
+      ${acaraInputs}
+      <td class="total">${total}</td>
+    `;
+    tbody.appendChild(tr);
+
+    // Input markah realtime
+    for(let i=1;i<=15;i++){
+      const input = document.getElementById(`acara-${data.id}-${i}`);
+      input.addEventListener('input', async ()=>{
+        const newData = {};
+        let newTotal = 0;
+        for(let j=1;j<=15;j++){
+          const val = Number(document.getElementById(`acara-${data.id}-${j}`).value);
+          newData['acara'+j] = val;
+          newTotal += val;
+        }
+        tr.querySelector('.total').innerText = newTotal;
+        await updateDoc(doc(db,kategori,data.id), newData);
+      });
+    }
+  });
+
+  // Delete acara
+  document.querySelectorAll(".deleteAcaraBtn").forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      const id = btn.dataset.id;
+      const acara = btn.dataset.acara;
+      if(confirm(`Padam markah Acara ${acara} peserta ini?`)){
+        await updateDoc(doc(db,kategori,id), {[`acara${acara}`]: 0});
+        // Reset input field
+        document.getElementById(`acara-${id}-${acara}`).value = 0;
+        // Update total
+        const tr = document.getElementById(`acara-${id}-1`).closest('tr');
+        let total = 0;
+        for(let i=1;i<=15;i++) total += Number(document.getElementById(`acara-${id}-${i}`).value || 0);
+        tr.querySelector('.total').innerText = total;
+      }
+    });
+  });
+});
+
+// Tambah peserta
+document.getElementById("tambahBtn").addEventListener('click', async ()=>{
+  const nama = document.getElementById("newNama").value.trim();
+  if(!nama) return alert("Sila masukkan nama peserta");
+  const data = { nama };
+  for(let i=1;i<=15;i++) data['acara'+i]=0;
+  await addDoc(pesertaCol,data);
+  document.getElementById("newNama").value="";
+});
+
+// Download CSV lengkap dengan 15 acara + total
+document.getElementById("downloadBtn").addEventListener('click', ()=>{
+  const header = ["No","Nama", ...[...Array(15)].map((_,i)=>`Acara ${i+1}`), "Total Markah"];
+  const rows = [header];
+
+  document.querySelectorAll("#pesertaTable tbody tr").forEach(tr=>{
+    const cells = tr.querySelectorAll("td");
+    const no = cells[0].innerText;
+    const nama = cells[1].innerText;
+    const acara = Array.from(cells).slice(2,17).map(td=>td.querySelector('input').value || 0);
+    const total = cells[17].innerText;
+    rows.push([no, nama, ...acara, total]);
+  });
+
+  const csvContent = "data:text/csv;charset=utf-8," + rows.map(r=>r.join(",")).join("\n");
+  const encodedUri = encodeURI(csvContent);
+  const link = document.createElement("a");
+  link.setAttribute("href", encodedUri);
+  link.setAttribute("download", "markah-lelaki-dewasa.csv");
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+});
+</script>
+
+</body>
+</html>
